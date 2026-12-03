@@ -456,8 +456,6 @@ def _pp_allocate_field_arrays(species_list):
             s.C = np.zeros(s.num_particles)
             s.K = np.zeros(s.num_particles)
             s.U = np.zeros(s.num_particles)
-            s.T = np.zeros(s.num_particles)
-            s.P = np.zeros(s.num_particles)
         else:
             s.a_0 = np.zeros(0)
             s.A = np.zeros(0)
@@ -465,8 +463,6 @@ def _pp_allocate_field_arrays(species_list):
             s.C = np.zeros(0)
             s.K = np.zeros(0)
             s.U = np.zeros(0)
-            s.T = np.zeros(0)
-            s.P = np.zeros(0)
 
 
 def _pp_allocate_ab2_arrays(species_list):

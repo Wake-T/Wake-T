@@ -12,13 +12,11 @@ def b_theta_from_axis(r, q, w, w_center, A, B, C):
     n_part = r.shape[0]
     K = np.zeros(n_part)
     U = np.zeros(n_part)
-    T = np.zeros(n_part)
-    P = np.zeros(n_part)
     a = np.zeros(n_part)
     b = np.zeros(n_part)
     a_0 = np.zeros(1)
     calculate_KU(r, q, w, A, K, U)
-    calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
+    calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b)
     return a_0[0], a * r + b / r
 
 

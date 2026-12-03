@@ -103,8 +103,6 @@ def calculate_b_theta_at_particles(species_list):
                 s.C,
                 s.K,
                 s.U,
-                s.T,
-                s.P,
                 s.a_0,
                 s.a_i,
                 s.b_i,
@@ -181,7 +179,7 @@ def calculate_b_theta_at_particle_centers(a, b, r, b_theta):
 
 
 @njit_serial(error_model="numpy")
-def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b):
+def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
     """
     Calculate the values of a_i and b_i which are needed to determine
     b_theta at any r position.
@@ -190,9 +188,9 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
     'calculate_b_theta_at_particles'.
 
     K and U must contain the values after the full particle i (as given by
-    `calculate_KU`). T and P are used to store the values of a_i and b_i
-    after the full particle i. The values at the center of the particles are
-    stored in a and b.
+    `calculate_KU`). During the calculation, a and b store the values of a_i
+    and b_i after the full particle i. At the end they are replaced in place
+    by the values at the center of the particles.
 
     """
     n_part = r.shape[0]
@@ -237,8 +235,8 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
                     - 0.25 * q_i * q_i * A_i * C_i * r_i
                 )
             )
-            T[i] = T_i
-            P[i] = P_i
+            a[i] = T_i
+            b[i] = P_i
             T_im1 = T_i
             P_im1 = P_i
 
@@ -248,8 +246,8 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
         # center of the last particle.
         i = n_part - 1
         if i > 0:
-            T_im1 = T[i - 1]
-            P_im1 = P[i - 1]
+            T_im1 = a[i - 1]
+            P_im1 = b[i - 1]
             K_im1 = K[i - 1]
             U_im1 = U[i - 1]
         else:
@@ -278,8 +276,8 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
         i_stop = n_part
         im1 = 0
         for i in range(i_start, n_part):
-            T_old = T[i]
-            P_old = P[i]
+            T_old = a[i]
+            P_old = b[i]
             K_old = K[i] * a_0_diff
             U_old = U[i] * a_0_diff
 
@@ -298,15 +296,15 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
                 and abs(P_old + U_old) >= 1e-6 * abs(P_old - U_old)
             ):
                 # Calculate a_i and b_i as functions of a_0_diff.
-                # Store the result in T and P
-                T[i] = T_old + K_old
-                P[i] = P_old + U_old
+                # Store the result in a and b
+                a[i] = T_old + K_old
+                b[i] = P_old + U_old
             else:
                 # If the precision is not sufficient, stop this iteration
                 # and restart from the values after the full particle im1.
                 i_stop = i
-                T_im1 = T[im1]
-                P_im1 = P[im1]
+                T_im1 = a[im1]
+                P_im1 = b[im1]
                 break
             im1 = i
 
@@ -315,7 +313,8 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
 
     # Calculate a_i and b_i at the center of the particles from the values
     # after the full previous particle (or from the axis). This does not need
-    # to restart for precision.
+    # to restart for precision. It is done in place: a[i] and b[i] hold the
+    # values after the full particle i until they are overwritten.
     T_im1 = a_0[0]
     P_im1 = 0.0
     for i in range(n_part):
@@ -332,6 +331,8 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
         m_i = 0.5 * q_center_i * A_inv_r_i
         n_i = -0.5 * q_center_i * A_r_i_3
         o_i = 1.0 - 0.5 * q_center_i * A_r_i
+        T_i = a[i]
+        P_i = b[i]
         a[i] = (
             l_i * T_im1
             + m_i * P_im1
@@ -348,8 +349,8 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
                 - 0.25 * q_center_i * q_center_i * A_i * C_i * r_i
             )
         )
-        T_im1 = T[i]
-        P_im1 = P[i]
+        T_im1 = T_i
+        P_im1 = P_i
 
 
 @njit_serial(error_model="numpy")

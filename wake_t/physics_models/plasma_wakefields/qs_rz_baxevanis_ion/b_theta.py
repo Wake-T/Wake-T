@@ -288,14 +288,14 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b)
             # Also pass test if this is the first number of this iteration
             # to avoid an infinite loop or if this is the last number
             # to compute as that is not used for a_i and b_i.
-            # Angel: if T_old + K_old (small number) is less than 10 orders
+            # Angel: if T_old + K_old (small number) is less than 6 orders
             # of magnitude smaller than T_old - K_old (big number), then we
             # have enough precision (from simulation tests).
             if (
                 i == i_start
                 or i == (n_part - 1)
-                or abs(T_old + K_old) >= 1e-10 * abs(T_old - K_old)
-                and abs(P_old + U_old) >= 1e-10 * abs(P_old - U_old)
+                or abs(T_old + K_old) >= 1e-6 * abs(T_old - K_old)
+                and abs(P_old + U_old) >= 1e-6 * abs(P_old - U_old)
             ):
                 # Calculate a_i and b_i as functions of a_0_diff.
                 # Store the result in T and P

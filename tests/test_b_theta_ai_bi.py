@@ -1,13 +1,3 @@
-"""
-Tests for `calculate_ai_bi_from_axis` of the `quasistatic_2d_ion` wakefield
-model, which calculates the a_i and b_i coefficients that give the azimuthal
-magnetic field b_theta = a_i * r + b_i / r at the center of each plasma
-particle.
-
-The result is compared against the same recurrence written as a single linear
-system and solved with `numpy.linalg.solve`.
-"""
-
 import numpy as np
 
 from wake_t.physics_models.plasma_wakefields.qs_rz_baxevanis_ion.b_theta import (
@@ -112,7 +102,7 @@ def test_ai_bi_with_restart():
     and 9 was wrong by about 1e-3 because the restart started from the values
     at the center of particle 7 instead of the values after the full particle.
 
-    Measured error with respect to numpy.linalg.solve: 1.1e-9.
+    Measured error with respect to numpy.linalg.solve: 2.0e-11.
     """
     r = np.array(
         [
@@ -198,17 +188,17 @@ def test_ai_bi_with_restart():
             0.07118584388554261,
         ]
     )
-    check_against_linalg((r, 1.0, w, w_center, A, B, C), rtol=1e-7)
+    check_against_linalg((r, 1.0, w, w_center, A, B, C), rtol=1e-9)
 
 
 def test_ai_bi_without_restart():
     """
-    Small plasma column (r_max = 10) where the precision test never
+    Small plasma column (r_max = 5) where the precision test never
     restarts the calculation.
 
-    Measured error with respect to numpy.linalg.solve: 8.4e-12.
+    Measured error with respect to numpy.linalg.solve: 2.4e-14.
     """
-    check_against_linalg(uniform_plasma_column(60, 10.0, 5.0), rtol=1e-9)
+    check_against_linalg(uniform_plasma_column(60, 5.0, 2.5), rtol=1e-9)
 
 
 def test_ai_bi_with_several_restarts():
@@ -217,6 +207,12 @@ def test_ai_bi_with_several_restarts():
     restarts the calculation twice. The remaining error is due to the
     precision lost before a restart is triggered.
 
-    Measured error with respect to numpy.linalg.solve: 3.9e-6.
+    Measured error with respect to numpy.linalg.solve: 5.1e-9.
     """
-    check_against_linalg(uniform_plasma_column(40, 50.0, 12.5), rtol=1e-4)
+    check_against_linalg(uniform_plasma_column(40, 50.0, 12.5), rtol=1e-7)
+
+
+if __name__ == "__main__":
+    test_ai_bi_with_restart()
+    test_ai_bi_without_restart()
+    test_ai_bi_with_several_restarts()

@@ -47,13 +47,25 @@ def calculate_b_theta_at_particles(species_list):
             T_0 = 0
             P_0 = 0
 
-        Then a_0 can be determined by imposing a_N = 0:
+        Here, K_i, U_i, T_i and P_i are the values after the full particle i
+        (charge q*w_i). The values at the center of particle i are obtained
+        with the same equations, using the charge until the center of the
+        particle (q*w_center_i) instead.
 
-            a_N = K_N * a_0_diff + T_N = 0 <=> a_0_diff = - T_N / K_N
+        Then a_0 can be determined by imposing a = 0 at the center of the
+        last particle N:
 
-        If the precision of a_i and b_i becomes too low, then T_i and P_i are
-        recalculated with an initial guess equal to a_i and b_i, as well as a
-        new a_0_diff.
+            a_N_center = K_N_center * a_0_diff + T_N_center = 0
+            <=> a_0_diff = - T_N_center / K_N_center
+
+        If the precision of a_i and b_i after the full particle i becomes too
+        low, then T_i and P_i are recalculated from particle i with an initial
+        guess equal to a_im1 and b_im1 after the full particle i-1, as well as
+        a new a_0_diff.
+
+        Finally, a_i and b_i at the center of each particle are calculated
+        from a_im1 and b_im1 after the full particle i-1 (or from a_0 and
+        b = 0 on axis). This step does not need to restart for precision.
 
     Parameters
     ----------
@@ -80,7 +92,7 @@ def calculate_b_theta_at_particles(species_list):
                 s.C,
             )
             # Calculate the a_i, b_i coefficients in Eq. (27).
-            calculate_KU(s.r, s.charge, s.w, s.w_center, s.A, s.K, s.U)
+            calculate_KU(s.r, s.charge, s.w, s.A, s.K, s.U)
             calculate_ai_bi_from_axis(
                 s.r,
                 s.charge,
@@ -91,6 +103,8 @@ def calculate_b_theta_at_particles(species_list):
                 s.C,
                 s.K,
                 s.U,
+                s.T,
+                s.P,
                 s.a_0,
                 s.a_i,
                 s.b_i,
@@ -167,13 +181,18 @@ def calculate_b_theta_at_particle_centers(a, b, r, b_theta):
 
 
 @njit_serial(error_model="numpy")
-def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
+def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, T, P, a_0, a, b):
     """
     Calculate the values of a_i and b_i which are needed to determine
     b_theta at any r position.
 
     For details about the input parameters and algorithm see method
     'calculate_b_theta_at_particles'.
+
+    K and U must contain the values after the full particle i (as given by
+    `calculate_KU`). T and P are used to store the values of a_i and b_i
+    after the full particle i. The values at the center of the particles are
+    stored in a and b.
 
     """
     n_part = r.shape[0]
@@ -187,11 +206,10 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
     i_start = 0
 
     while i_start < n_part:
-        # Iterate over particles
+        # Iterate over particles, adding the total charge of each particle.
         for i in range(i_start, n_part):
             r_i = r[i]
             q_i = q * w[i]
-            q_center_i = q * w_center[i]
             A_i = A[i]
             B_i = B[i]
             C_i = C[i]
@@ -199,29 +217,6 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
             A_r_i = A_i * r_i
             A_r_i_3 = A_r_i * r_i * r_i
 
-            # Calculate value of coefficients at the center of the particles.
-            l_i = 1.0 + 0.5 * q_center_i * A_r_i
-            m_i = 0.5 * q_center_i * A_inv_r_i
-            n_i = -0.5 * q_center_i * A_r_i_3
-            o_i = 1.0 - 0.5 * q_center_i * A_r_i
-            a[i] = (
-                l_i * T_im1
-                + m_i * P_im1
-                + 0.5 * q_center_i * B_i
-                + 0.25 * q_center_i * q_center_i * A_i * C_i
-            )
-            b[i] = (
-                n_i * T_im1
-                + o_i * P_im1
-                + r_i
-                * (
-                    q_center_i * C_i
-                    - 0.5 * q_center_i * B_i * r_i
-                    - 0.25 * q_center_i * q_center_i * A_i * C_i * r_i
-                )
-            )
-
-            # But add total charge for next iteration.
             l_i = 1.0 + 0.5 * q_i * A_r_i
             m_i = 0.5 * q_i * A_inv_r_i
             n_i = -0.5 * q_i * A_r_i_3
@@ -242,19 +237,49 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
                     - 0.25 * q_i * q_i * A_i * C_i * r_i
                 )
             )
+            T[i] = T_i
+            P[i] = P_i
             T_im1 = T_i
             P_im1 = P_i
 
-        # Calculate a_0_diff.
-        a_0_diff = -a[i] / K[i]
+        # Calculate a_0_diff by imposing a = 0 at the center of the last
+        # particle. This value is obtained from the values after the full
+        # particle before it (or from the axis) using the charge until the
+        # center of the last particle.
+        i = n_part - 1
+        if i > 0:
+            T_im1 = T[i - 1]
+            P_im1 = P[i - 1]
+            K_im1 = K[i - 1]
+            U_im1 = U[i - 1]
+        else:
+            T_im1 = 0.0
+            P_im1 = 0.0
+            K_im1 = 1.0
+            U_im1 = 0.0
+        r_i = r[i]
+        q_center_i = q * w_center[i]
+        A_i = A[i]
+        A_inv_r_i = A_i / r_i
+        A_r_i = A_i * r_i
+        l_i = 1.0 + 0.5 * q_center_i * A_r_i
+        m_i = 0.5 * q_center_i * A_inv_r_i
+        T_center = (
+            l_i * T_im1
+            + m_i * P_im1
+            + 0.5 * q_center_i * B[i]
+            + 0.25 * q_center_i * q_center_i * A_i * C[i]
+        )
+        K_center = l_i * K_im1 + m_i * U_im1
+        a_0_diff = -T_center / K_center
         a_0 += a_0_diff
 
         # Calculate a_i (in T_i) and b_i (in P_i) as functions of a_0_diff.
         i_stop = n_part
         im1 = 0
         for i in range(i_start, n_part):
-            T_old = a[i]
-            P_old = b[i]
+            T_old = T[i]
+            P_old = P[i]
             K_old = K[i] * a_0_diff
             U_old = U[i] * a_0_diff
 
@@ -262,7 +287,7 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
             # 0.5 roughly corresponds to one lost bit of precision.
             # Also pass test if this is the first number of this iteration
             # to avoid an infinite loop or if this is the last number
-            # to computer as that is zero by construction
+            # to compute as that is not used for a_i and b_i.
             # Angel: if T_old + K_old (small number) is less than 10 orders
             # of magnitude smaller than T_old - K_old (big number), then we
             # have enough precision (from simulation tests).
@@ -274,19 +299,57 @@ def calculate_ai_bi_from_axis(r, q, w, w_center, A, B, C, K, U, a_0, a, b):
             ):
                 # Calculate a_i and b_i as functions of a_0_diff.
                 # Store the result in T and P
-                a[i] = T_old + K_old
-                b[i] = P_old + U_old
+                T[i] = T_old + K_old
+                P[i] = P_old + U_old
             else:
                 # If the precision is not sufficient, stop this iteration
-                # and rescale T_im1 and P_im1 for the next one.
+                # and restart from the values after the full particle im1.
                 i_stop = i
-                T_im1 = a[im1]
-                P_im1 = b[im1]
+                T_im1 = T[im1]
+                P_im1 = P[im1]
                 break
             im1 = i
 
         # Start the next iteration where this one stopped
         i_start = i_stop
+
+    # Calculate a_i and b_i at the center of the particles from the values
+    # after the full previous particle (or from the axis). This does not need
+    # to restart for precision.
+    T_im1 = a_0[0]
+    P_im1 = 0.0
+    for i in range(n_part):
+        r_i = r[i]
+        q_center_i = q * w_center[i]
+        A_i = A[i]
+        B_i = B[i]
+        C_i = C[i]
+        A_inv_r_i = A_i / r_i
+        A_r_i = A_i * r_i
+        A_r_i_3 = A_r_i * r_i * r_i
+
+        l_i = 1.0 + 0.5 * q_center_i * A_r_i
+        m_i = 0.5 * q_center_i * A_inv_r_i
+        n_i = -0.5 * q_center_i * A_r_i_3
+        o_i = 1.0 - 0.5 * q_center_i * A_r_i
+        a[i] = (
+            l_i * T_im1
+            + m_i * P_im1
+            + 0.5 * q_center_i * B_i
+            + 0.25 * q_center_i * q_center_i * A_i * C_i
+        )
+        b[i] = (
+            n_i * T_im1
+            + o_i * P_im1
+            + r_i
+            * (
+                q_center_i * C_i
+                - 0.5 * q_center_i * B_i * r_i
+                - 0.25 * q_center_i * q_center_i * A_i * C_i * r_i
+            )
+        )
+        T_im1 = T[i]
+        P_im1 = P[i]
 
 
 @njit_serial(error_model="numpy")
@@ -330,8 +393,11 @@ def calculate_ABC(r, pr, gamma, psi, dr_psi, dxi_psi, b_theta_0, nabla_a2, A, B,
 
 
 @njit_serial(error_model="numpy")
-def calculate_KU(r, q, w, w_center, A, K, U):
-    """Calculate the K_i and U_i values of the linear system."""
+def calculate_KU(r, q, w, A, K, U):
+    """Calculate the K_i and U_i values of the linear system.
+
+    The values are calculated after the full particle i (total charge).
+    """
     n_part = r.shape[0]
 
     # Establish initial conditions (K_0 = 1, U_0 = 0)
@@ -341,27 +407,19 @@ def calculate_KU(r, q, w, w_center, A, K, U):
     for i in range(n_part):
         r_i = r[i]
         q_i = q * w[i]
-        q_center_i = q * w_center[i]
         A_i = A[i]
         A_inv_r_i = A_i / r_i
         A_r_i = A_i * r_i
         A_r_i_3 = A_r_i * r_i * r_i
 
-        # Calculate value of coefficients at the center of the particles.
-        l_i = 1.0 + 0.5 * q_center_i * A_r_i
-        m_i = 0.5 * q_center_i * A_inv_r_i
-        n_i = -0.5 * q_center_i * A_r_i_3
-        o_i = 1.0 - 0.5 * q_center_i * A_r_i
-        K[i] = l_i * K_im1 + m_i * U_im1
-        U[i] = n_i * K_im1 + o_i * U_im1
-
-        # But add total charge for next iteration.
         l_i = 1.0 + 0.5 * q_i * A_r_i
         m_i = 0.5 * q_i * A_inv_r_i
         n_i = -0.5 * q_i * A_r_i_3
         o_i = 1.0 - 0.5 * q_i * A_r_i
         K_i = l_i * K_im1 + m_i * U_im1
         U_i = n_i * K_im1 + o_i * U_im1
+        K[i] = K_i
+        U[i] = U_i
         K_im1 = K_i
         U_im1 = U_i
 

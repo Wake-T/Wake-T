@@ -40,6 +40,8 @@ class PlasmaParticleContainerPy:
     C: numba.float64[::1]  # b_t
     K: numba.float64[::1]  # b_t
     U: numba.float64[::1]  # b_t
+    T: numba.float64[::1]  # b_t
+    P: numba.float64[::1]  # b_t
 
     # AB2 pusher
     dr: numba.float64[:, ::1]  # last two values of dzeta_r for AB2 pusher
@@ -102,6 +104,8 @@ class PlasmaParticleContainerPy:
                 self.C,
                 self.K,
                 self.U,
+                self.T,
+                self.P,
                 self.dr,
                 self.dpr,
                 self.r_hist,
@@ -158,6 +162,8 @@ class PlasmaParticleContainerPy:
             self.C,
             self.K,
             self.U,
+            self.T,
+            self.P,
             self.dr,
             self.dpr,
             self.r_hist,
